@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}FocusFlow{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,600;0,9..144,800;1,9..144,300&family=Sora:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% if session.user_id %}
+  <nav class="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-icon">🌲</span>
+      <span class="brand-name">FocusFlow</span>
+    </div>
+    <div class="sidebar-links">
+      <a href="/dashboard" class="nav-link {% if request.path == '/dashboard' %}active{% endif %}">
+        <span class="nav-icon">◉</span> Dashboard
+      </a>
+      <a href="/session" class="nav-link {% if request.path == '/session' %}active{% endif %}">
+        <span class="nav-icon">◎</span> Focus Session
+      </a>
+      <a href="/blocker" class="nav-link {% if request.path == '/blocker' %}active{% endif %}">
+        <span class="nav-icon">⊗</span> App Blocker
+      </a>
+      <a href="/stats" class="nav-link {% if request.path == '/stats' %}active{% endif %}">
+        <span class="nav-icon">◈</span> Analytics
+      </a>
+    </div>
+    <div class="sidebar-footer">
+      <div class="user-badge">
+        <div class="user-avatar">{{ session.user_name[0].upper() }}</div>
+        <div class="user-info">
+          <span class="user-name">{{ session.user_name }}</span>
+          <span class="user-sub">Level {{ user.level if user else 1 }}</span>
+        </div>
+      </div>
+      <a href="/auth/logout" class="logout-btn">⏻</a>
+    </div>
+  </nav>
+  <main class="main-content">
+    {% block content %}{% endblock %}
+  </main>
+  {% else %}
+  {% block fullpage %}{% endblock %}
+  {% endif %}
+
+  <script src="/static/js/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

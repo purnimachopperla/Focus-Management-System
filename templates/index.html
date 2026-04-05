@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% block title %}FocusFlow — Deep Work, Unlocked{% endblock %}
+
+{% block fullpage %}
+<div class="auth-page">
+  <!-- Animated forest background -->
+  <div class="forest-bg">
+    <div class="tree t1">🌲</div>
+    <div class="tree t2">🌳</div>
+    <div class="tree t3">🌲</div>
+    <div class="tree t4">🌳</div>
+    <div class="tree t5">🌲</div>
+    <div class="firefly f1"></div>
+    <div class="firefly f2"></div>
+    <div class="firefly f3"></div>
+    <div class="firefly f4"></div>
+    <div class="mist"></div>
+  </div>
+
+  <div class="auth-container">
+    <div class="auth-hero">
+      <div class="hero-badge">🌲 For Students</div>
+      <h1 class="hero-title">
+        Grow your<br>
+        <em>focus</em> like a forest.
+      </h1>
+      <p class="hero-sub">Block distracting apps, track deep work sessions, and build the habit of concentration — all in one place.</p>
+      <div class="hero-stats">
+        <div class="stat-pill"><strong>25min</strong> Pomodoro sessions</div>
+        <div class="stat-pill"><strong>16+</strong> apps you can block</div>
+        <div class="stat-pill"><strong>∞</strong> focus streaks</div>
+      </div>
+    </div>
+
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button class="tab-btn active" onclick="switchTab('login')">Sign In</button>
+        <button class="tab-btn" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <!-- LOGIN -->
+      <form id="login-form" class="auth-form active">
+        <div class="field-group">
+          <label>Email</label>
+          <input type="email" id="login-email" placeholder="you@university.edu" required>
+        </div>
+        <div class="field-group">
+          <label>Password</label>
+          <input type="password" id="login-password" placeholder="••••••••" required>
+        </div>
+        <div id="login-error" class="form-error"></div>
+        <button type="submit" class="btn-primary">Enter the forest →</button>
+      </form>
+
+      <!-- REGISTER -->
+      <form id="register-form" class="auth-form">
+        <div class="field-group">
+          <label>Full Name</label>
+          <input type="text" id="reg-name" placeholder="Your name" required>
+        </div>
+        <div class="field-group">
+          <label>Email</label>
+          <input type="email" id="reg-email" placeholder="you@university.edu" required>
+        </div>
+        <div class="field-group">
+          <label>Password</label>
+          <input type="password" id="reg-password" placeholder="Min. 8 characters" required>
+        </div>
+        <div id="reg-error" class="form-error"></div>
+        <button type="submit" class="btn-primary">Plant your first tree →</button>
+      </form>
+
+      <p class="auth-note">No ads. No tracking. Your focus data stays yours.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('active', (i===0 && tab==='login') || (i===1 && tab==='register'));
+  });
+  document.querySelectorAll('.auth-form').forEach((f,i) => {
+    f.classList.toggle('active', (i===0 && tab==='login') || (i===1 && tab==='register'));
+  });
+}
+
+document.getElementById('login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const res = await fetch('/auth/login', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      email: document.getElementById('login-email').value,
+      password: document.getElementById('login-password').value
+    })
+  });
+  const data = await res.json();
+  if (data.error) document.getElementById('login-error').textContent = data.error;
+  else window.location.href = data.redirect;
+});
+
+document.getElementById('register-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const res = await fetch('/auth/register', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      name: document.getElementById('reg-name').value,
+      email: document.getElementById('reg-email').value,
+      password: document.getElementById('reg-password').value
+    })
+  });
+  const data = await res.json();
+  if (data.error) document.getElementById('reg-error').textContent = data.error;
+  else window.location.href = data.redirect;
+});
+</script>
+{% endblock %}

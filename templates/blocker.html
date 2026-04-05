@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+{% block title %}App Blocker — FocusFlow{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">⊗ App Blocker</h1>
+    <p class="page-sub">Choose which apps to block during focus sessions</p>
+  </div>
+</div>
+
+<!-- How it works banner -->
+<div class="how-it-works card">
+  <div class="hiw-steps">
+    <div class="hiw-step">
+      <div class="step-num">1</div>
+      <div>
+        <strong>Toggle apps below</strong>
+        <small>Select apps to block</small>
+      </div>
+    </div>
+    <div class="hiw-arrow">→</div>
+    <div class="hiw-step">
+      <div class="step-num">2</div>
+      <div>
+        <strong>Install companion app</strong>
+        <small>On your Android/iOS phone</small>
+      </div>
+    </div>
+    <div class="hiw-arrow">→</div>
+    <div class="hiw-step">
+      <div class="step-num">3</div>
+      <div>
+        <strong>Link with token</strong>
+        <small>Scan QR or enter code</small>
+      </div>
+    </div>
+    <div class="hiw-arrow">→</div>
+    <div class="hiw-step">
+      <div class="step-num">4</div>
+      <div>
+        <strong>Apps get blocked!</strong>
+        <small>OS-level enforcement</small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Category filter -->
+<div class="category-filter">
+  <button class="cat-btn active" data-cat="all">All Apps</button>
+  <button class="cat-btn" data-cat="social">Social</button>
+  <button class="cat-btn" data-cat="video">Video</button>
+  <button class="cat-btn" data-cat="chat">Chat</button>
+  <button class="cat-btn" data-cat="gaming">Gaming</button>
+  <button class="cat-btn" data-cat="shopping">Shopping</button>
+</div>
+
+<!-- App Grid -->
+<div class="apps-grid" id="appsGrid">
+  {% for app in apps %}
+  <div class="app-card {% if app.id in blocked_ids %}blocked{% endif %}"
+       data-app-id="{{ app.id }}"
+       data-app-name="{{ app.name }}"
+       data-app-icon="{{ app.icon }}"
+       data-cat="{{ app.category }}"
+       onclick="toggleApp(this)">
+    <div class="app-card-icon">{{ app.icon }}</div>
+    <div class="app-card-name">{{ app.name }}</div>
+    <div class="app-card-cat">{{ app.category }}</div>
+    <div class="app-toggle">
+      <div class="toggle-switch {% if app.id in blocked_ids %}on{% endif %}"></div>
+    </div>
+    <div class="block-badge">⊗ Blocked</div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Schedule section -->
+<div class="card schedule-card" id="scheduleCard" style="display:none">
+  <h3>⏰ Smart Schedule</h3>
+  <p>Automatically block apps during study hours</p>
+  <div class="schedule-row">
+    <div class="field-group">
+      <label>Block from</label>
+      <input type="time" id="schedStart" value="09:00">
+    </div>
+    <span class="sch-to">to</span>
+    <div class="field-group">
+      <label>Block until</label>
+      <input type="time" id="schedEnd" value="18:00">
+    </div>
+  </div>
+  <div class="days-row">
+    {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+    <button class="day-btn {% if day not in ['Sat','Sun'] %}active{% endif %}" data-day="{{ day }}">{{ day }}</button>
+    {% endfor %}
+  </div>
+  <button class="btn-primary" onclick="saveSchedule()">Save Schedule</button>
+</div>
+
+<!-- Companion App Setup -->
+<div class="card companion-card">
+  <div class="companion-header">
+    <div>
+      <h3>📱 Connect Your Phone</h3>
+      <p>Link your phone to enforce real app blocking via the companion app</p>
+    </div>
+    <button class="btn-outline" onclick="generateToken()">Generate Link Code</button>
+  </div>
+
+  <div id="tokenArea" class="token-area hidden">
+    <div class="token-display" id="tokenDisplay">—</div>
+    <p class="token-note">Enter this code in the FocusFlow companion app on your phone</p>
+    <div class="platform-badges">
+      <div class="platform-badge android">
+        <strong>Android</strong>
+        <small>Uses Accessibility Service + Device Admin API</small>
+        <small class="platform-method">Method: App overlay + DPM.setPackagesSuspended()</small>
+      </div>
+      <div class="platform-badge ios">
+        <strong>iOS (15+)</strong>
+        <small>Uses Screen Time API (FamilyControls)</small>
+        <small class="platform-method">Method: ManagedSettings.ShieldConfiguration</small>
+      </div>
+    </div>
+    <div class="companion-api">
+      <code>GET /api/companion/rules/{{ '{{token}}' }}</code>
+      <small>Your phone app calls this to sync block rules</small>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast hidden" id="toast"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const blockedIds = new Set({{ blocked_ids | list | tojson }});
+
+// Category filter
+document.querySelectorAll('.cat-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const cat = btn.dataset.cat;
+    document.querySelectorAll('.app-card').forEach(card => {
+      card.style.display = (cat === 'all' || card.dataset.cat === cat) ? '' : 'none';
+    });
+  });
+});
+
+async function toggleApp(card) {
+  const appId   = card.dataset.appId;
+  const appName = card.dataset.appName;
+  const icon    = card.dataset.appIcon;
+  const isNowBlocked = !blockedIds.has(appId);
+
+  const res = await fetch('/api/rules/toggle', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({app_id: appId, app_name: appName, icon, active: isNowBlocked})
+  });
+  const data = await res.json();
+  if (!data.ok) return;
+
+  if (isNowBlocked) {
+    blockedIds.add(appId);
+    card.classList.add('blocked');
+    card.querySelector('.toggle-switch').classList.add('on');
+    showToast(`⊗ ${appName} blocked`);
+  } else {
+    blockedIds.delete(appId);
+    card.classList.remove('blocked');
+    card.querySelector('.toggle-switch').classList.remove('on');
+    showToast(`✓ ${appName} unblocked`);
+  }
+
+  // Show schedule if any app is blocked
+  document.getElementById('scheduleCard').style.display = blockedIds.size > 0 ? '' : 'none';
+}
+
+async function generateToken() {
+  const res = await fetch('/api/companion/generate-token', {method:'POST'});
+  const data = await res.json();
+  document.getElementById('tokenDisplay').textContent = data.token;
+  document.getElementById('tokenArea').classList.remove('hidden');
+}
+
+async function saveSchedule() {
+  const start = document.getElementById('schedStart').value;
+  const end   = document.getElementById('schedEnd').value;
+  const days  = [...document.querySelectorAll('.day-btn.active')].map(b => b.dataset.day);
+  // Apply to all blocked apps
+  for (const appId of blockedIds) {
+    await fetch('/api/rules/schedule', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({app_id: appId, schedule: {start, end, days}})
+    });
+  }
+  showToast('📅 Schedule saved for all blocked apps');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  t.classList.add('show');
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.classList.add('hidden'), 300); }, 2500);
+}
+
+// Days toggle
+document.querySelectorAll('.day-btn').forEach(btn => {
+  btn.addEventListener('click', () => btn.classList.toggle('active'));
+});
+
+// Show schedule if already have blocks
+if ({{ blocked_ids | list | length }} > 0) {
+  document.getElementById('scheduleCard').style.display = '';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,238 @@
+{% extends 'base.html' %}
+{% block title %}Focus Session — FocusFlow{% endblock %}
+{% block content %}
+<div class="session-page">
+
+  <!-- Mode selector -->
+  <div class="mode-selector">
+    <button class="mode-btn active" data-mins="25" data-label="Deep Work">🎯 Pomodoro<br><small>25 min</small></button>
+    <button class="mode-btn" data-mins="50" data-label="Long Focus">🔥 Long Focus<br><small>50 min</small></button>
+    <button class="mode-btn" data-mins="90" data-label="Deep Flow">🌊 Deep Flow<br><small>90 min</small></button>
+    <button class="mode-btn" data-mins="5" data-label="Quick Sprint">⚡ Sprint<br><small>5 min</small></button>
+  </div>
+
+  <!-- Timer -->
+  <div class="timer-stage" id="timerStage">
+    <div class="timer-ring">
+      <svg class="ring-svg" viewBox="0 0 240 240">
+        <circle class="ring-bg" cx="120" cy="120" r="108"/>
+        <circle class="ring-progress" id="ringProgress" cx="120" cy="120" r="108"
+                stroke-dasharray="678.6" stroke-dashoffset="0"/>
+      </svg>
+      <div class="timer-inner">
+        <div class="timer-status" id="timerStatus">READY</div>
+        <div class="timer-display" id="timerDisplay">25:00</div>
+        <div class="timer-label" id="timerLabel">Deep Work</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="timer-controls" id="timerControls">
+    <button class="ctrl-btn ctrl-start" id="startBtn" onclick="startTimer()">
+      <span>▶</span> Start Session
+    </button>
+    <button class="ctrl-btn ctrl-pause hidden" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+    <button class="ctrl-btn ctrl-stop hidden" id="stopBtn" onclick="stopTimer()">⏹ End</button>
+  </div>
+
+  <!-- Motivation -->
+  <div class="motivation-box" id="motivationBox">
+    <p id="motivationText">🌲 Every session grows your forest.</p>
+  </div>
+
+  <!-- Session label input -->
+  <div class="label-input-box" id="labelBox">
+    <input type="text" id="sessionLabel" placeholder="What are you focusing on? (e.g. Math homework)" maxlength="60">
+  </div>
+
+  <!-- Blocked apps during session -->
+  {% if blocked_apps %}
+  <div class="blocked-during card">
+    <h4>⊗ Active Blocks During This Session</h4>
+    <div class="blocked-chips">
+      {% for app in blocked_apps %}
+      <div class="app-chip blocked">{{ app.icon }} {{ app.app_name }}</div>
+      {% endfor %}
+    </div>
+    <p class="block-note">Your companion app is enforcing these blocks on your phone.</p>
+  </div>
+  {% else %}
+  <div class="blocked-during card no-blocks">
+    <h4>No App Blocks Active</h4>
+    <p>Set up app blocking on your phone for maximum focus.</p>
+    <a href="/blocker" class="btn-outline btn-sm">Set Up Blocker →</a>
+  </div>
+  {% endif %}
+
+  <!-- Session Complete Modal -->
+  <div class="modal-overlay hidden" id="completeModal">
+    <div class="modal-card">
+      <div class="modal-icon">🌳</div>
+      <h2>Session Complete!</h2>
+      <p id="completeMsg">You focused for <strong id="completeDur">—</strong> minutes.</p>
+      <div class="reward-row">
+        <div class="reward-pill">+<span id="xpGained">—</span> XP</div>
+        <div class="reward-pill trees">+1 🌲 Tree</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-primary" onclick="closeModal()">Keep Going ◉</button>
+        <a href="/dashboard" class="btn-outline">Back to Forest</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Timer State ─────────────────────────────────────────────────
+let totalSecs = 25 * 60;
+let remainSecs = totalSecs;
+let paused = false;
+let running = false;
+let interval = null;
+let currentSessionId = null;
+let sessionStartedAt = null;
+
+const CIRCUMFERENCE = 2 * Math.PI * 108; // 678.6
+
+const quotes = [
+  "🌲 Every session grows your forest.",
+  "🎯 Deep work is your superpower.",
+  "🌊 You're in the zone. Stay there.",
+  "⚡ 20 minutes of focus beats 2 hours of distraction.",
+  "🔥 The best time to focus was yesterday. The next is now.",
+  "🧠 Your brain is a muscle. Train it.",
+];
+
+function setMode(btn) {
+  if (running) return;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const mins = parseInt(btn.dataset.mins);
+  totalSecs = mins * 60;
+  remainSecs = totalSecs;
+  document.getElementById('timerLabel').textContent = btn.dataset.label;
+  updateDisplay();
+  updateRing();
+}
+
+function updateDisplay() {
+  const m = Math.floor(remainSecs / 60).toString().padStart(2,'0');
+  const s = (remainSecs % 60).toString().padStart(2,'0');
+  document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+}
+
+function updateRing() {
+  const progress = remainSecs / totalSecs;
+  const offset = CIRCUMFERENCE * (1 - progress);
+  document.getElementById('ringProgress').style.strokeDashoffset = offset;
+
+  // Color: green → amber → red
+  let color = '#22c55e';
+  if (progress < 0.5) color = '#eab308';
+  if (progress < 0.25) color = '#ef4444';
+  document.getElementById('ringProgress').style.stroke = color;
+}
+
+async function startTimer() {
+  const label = document.getElementById('sessionLabel').value || 'Focus Session';
+  const mins  = totalSecs / 60;
+
+  // Start session in backend
+  const res = await fetch('/api/session/start', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({duration: mins, label})
+  });
+  const data = await res.json();
+  currentSessionId = data.session_id;
+  sessionStartedAt = Date.now();
+
+  running = true;
+  paused  = false;
+  document.getElementById('startBtn').classList.add('hidden');
+  document.getElementById('pauseBtn').classList.remove('hidden');
+  document.getElementById('stopBtn').classList.remove('hidden');
+  document.getElementById('labelBox').classList.add('hidden');
+  document.getElementById('timerStatus').textContent = 'FOCUSING';
+  document.querySelector('.timer-ring').classList.add('ticking');
+
+  randomQuote();
+  interval = setInterval(tick, 1000);
+}
+
+function tick() {
+  if (paused) return;
+  remainSecs--;
+  updateDisplay();
+  updateRing();
+  if (remainSecs <= 0) completeSession();
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+  document.getElementById('timerStatus').textContent = paused ? 'PAUSED' : 'FOCUSING';
+  document.querySelector('.timer-ring').classList.toggle('ticking', !paused);
+}
+
+function stopTimer() {
+  if (!confirm('End this session early?')) return;
+  clearInterval(interval);
+  running = false;
+  const actualMins = Math.round((totalSecs - remainSecs) / 60);
+  finishSession(actualMins);
+}
+
+async function completeSession() {
+  clearInterval(interval);
+  running = false;
+  const actualMins = Math.round(totalSecs / 60);
+  finishSession(actualMins);
+}
+
+async function finishSession(mins) {
+  if (!currentSessionId) return;
+  const res = await fetch('/api/session/complete', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({session_id: currentSessionId, actual_minutes: mins})
+  });
+  const data = await res.json();
+  document.getElementById('completeDur').textContent = mins;
+  document.getElementById('xpGained').textContent = data.xp || mins * 2;
+  document.getElementById('treesPill').style.display = data.trees ? '' : 'none';
+  document.getElementById('completeModal').classList.remove('hidden');
+
+  // Reset timer
+  remainSecs = totalSecs;
+  updateDisplay();
+  updateRing();
+  document.getElementById('startBtn').classList.remove('hidden');
+  document.getElementById('pauseBtn').classList.add('hidden');
+  document.getElementById('stopBtn').classList.add('hidden');
+  document.getElementById('labelBox').classList.remove('hidden');
+  document.getElementById('timerStatus').textContent = 'READY';
+  document.querySelector('.timer-ring').classList.remove('ticking');
+  currentSessionId = null;
+}
+
+function closeModal() {
+  document.getElementById('completeModal').classList.add('hidden');
+}
+
+function randomQuote() {
+  const q = quotes[Math.floor(Math.random() * quotes.length)];
+  document.getElementById('motivationText').textContent = q;
+}
+
+// Mode btn click
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => setMode(btn));
+});
+
+updateDisplay();
+updateRing();
+randomQuote();
+</script>
+{% endblock %}
